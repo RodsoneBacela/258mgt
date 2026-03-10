@@ -1,0 +1,56 @@
+/* app/globals.css */
+@import "tailwindcss";
+
+:root {
+  --clay:      #C4A882;
+  --sand:      #E8DCC8;
+  --parchment: #F5EFE4;
+  --bark:      #5C4A32;
+  --charcoal:  #2A2622;
+  --slate:     #3D3830;
+  --moss:      #4A5240;
+  --rust:      #8B4513;
+  --iron:      #6B6560;
+  --fog:       #D4CFC8;
+  --ink:       #1C1A17;
+  --accent:    #7A6248;
+  --line:      rgba(92,74,50,0.15);
+
+  --risk-low:      #C8D8B0;
+  --risk-low-text: #2A3A1A;
+  --risk-med:      #E8D48C;
+  --risk-med-text: #3A2A00;
+  --risk-high:     #D4896A;
+  --risk-high-text:#3A1000;
+  --risk-crit:     #A85040;
+  --risk-crit-text:#F5EFE4;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: var(--parchment);
+  color: var(--charcoal);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+::-webkit-scrollbar       { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: var(--parchment); }
+::-webkit-scrollbar-thumb { background: var(--clay); border-radius: 10px; }
+
+/* Adicionar no final do app/globals.css */
+.table-row-link {
+  display: grid;
+  text-decoration: none;
+  background: white;
+  transition: background 0.1s;
+}
+
+.table-row-link:hover {
+  background: #FAF7F2;
+}

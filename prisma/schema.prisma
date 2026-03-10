@@ -1,0 +1,368 @@
+// prisma/schema.prisma
+// Fonte única de verdade — não editar campos de relação manualmente
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+}
+
+// ─────────────────────────────────────────
+// ENUMS
+// ─────────────────────────────────────────
+
+enum UserRole {
+  ADMIN
+  SST_TECHNICIAN
+  SUPERVISOR
+}
+
+enum HazardType {
+  PHYSICAL
+  CHEMICAL
+  BIOLOGICAL
+  ERGONOMIC
+  MECHANICAL
+  PSYCHOSOCIAL
+}
+
+enum RiskLevel {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum RiskStatus {
+  IDENTIFIED
+  CONTROLLED
+  ACCEPTED
+  ELIMINATED
+}
+
+enum IncidentType {
+  ACCIDENT
+  NEAR_MISS
+  UNSAFE_ACT
+  UNSAFE_CONDITION
+}
+
+enum IncidentSeverity {
+  FATAL
+  SERIOUS
+  MODERATE
+  MINOR
+}
+
+enum IncidentStatus {
+  OPEN
+  INVESTIGATING
+  CLOSED
+}
+
+enum AuditStatus {
+  PLANNED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum AuditItemResult {
+  CONFORM
+  NON_CONFORM
+  OBSERVATION
+  NOT_APPLICABLE
+}
+
+enum NcrSeverity {
+  MAJOR
+  MINOR
+  OBSERVATION
+}
+
+enum NcrStatus {
+  OPEN
+  IN_TREATMENT
+  VERIFIED
+  CLOSED
+}
+
+enum ActionType {
+  CORRECTIVE
+  PREVENTIVE
+  IMPROVEMENT
+}
+
+enum ActionStatus {
+  PLANNED
+  IN_PROGRESS
+  COMPLETED
+  VERIFIED
+  OVERDUE
+}
+
+enum ActionEffectiveness {
+  EFFECTIVE
+  PARTIALLY
+  INEFFECTIVE
+}
+
+// ─────────────────────────────────────────
+// MODELS
+// ─────────────────────────────────────────
+model Evidence {
+  id           String   @id @default(cuid())
+  fileName     String
+  fileType     String   // 'image' | 'document'
+  mimeType     String
+  size         Int      // bytes
+  storageKey   String   // caminho no storage (local ou cloud)
+  storageUrl   String   // URL pública (ou path local)
+  
+  // Polimórfico — só um destes é preenchido
+  incidentId          String?
+  riskId              String?
+  auditItemId         String?
+  nonConformityId     String?
+  correctiveActionId  String?
+
+  uploadedById String
+  createdAt    DateTime @default(now())
+
+  incident          Incident?         @relation(fields: [incidentId],         references: [id], onDelete: Cascade)
+  risk              Risk?             @relation(fields: [riskId],             references: [id], onDelete: Cascade)
+  auditItem         AuditItem?        @relation(fields: [auditItemId],        references: [id], onDelete: Cascade)
+  nonConformity     NonConformity?    @relation(fields: [nonConformityId],    references: [id], onDelete: Cascade)
+  correctiveAction  CorrectiveAction? @relation(fields: [correctiveActionId], references: [id], onDelete: Cascade)
+  uploadedBy        User              @relation(fields: [uploadedById],       references: [id])
+
+  @@index([incidentId])
+  @@index([riskId])
+  @@index([auditItemId])
+  @@index([nonConformityId])
+  @@index([correctiveActionId])
+}
+
+
+
+model Organization {
+  id        String   @id @default(uuid())
+  name      String   @db.VarChar(200)
+  cnpj      String   @unique @db.VarChar(18)
+  slug      String   @unique @db.VarChar(60)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users             User[]
+  incidents         Incident[]
+  risks             Risk[]
+  audits            Audit[]
+  nonConformities   NonConformity[]
+  auditLogs         AuditLog[]
+}
+
+model User {
+  id             String    @id @default(uuid())
+  organizationId String
+  name           String    @db.VarChar(100)
+  email          String    @unique @db.VarChar(254)
+  passwordHash   String    @db.VarChar(72)
+  role           UserRole  @default(SUPERVISOR)
+  isActive       Boolean   @default(true)
+  lastLoginAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  organization        Organization        @relation(fields: [organizationId], references: [id])
+  reportedIncidents   Incident[]          @relation("ReportedBy")
+  investigatedIncidents Incident[]        @relation("InvestigatedBy")
+  responsibleRisks    Risk[]
+  conductedAudits     Audit[]
+  responsibleNcrs     NonConformity[]
+  responsibleActions  CorrectiveAction[]
+  auditLogs           AuditLog[]
+
+  evidences Evidence[]
+
+  @@index([organizationId, role])
+  @@index([email])
+}
+
+model Incident {
+  id               String           @id @default(uuid())
+  organizationId   String
+  code             String           @unique @db.VarChar(20)
+  title            String           @db.VarChar(200)
+  description      String           @db.Text
+  occurredAt       DateTime
+  location         String           @db.VarChar(200)
+  type             IncidentType
+  severity         IncidentSeverity
+  status           IncidentStatus   @default(OPEN)
+  reportedById     String
+  investigatorId   String?
+  immediateActions String?          @db.Text
+  rootCause        String?          @db.Text
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  organization    Organization    @relation(fields: [organizationId], references: [id])
+  reportedBy      User            @relation("ReportedBy", fields: [reportedById], references: [id])
+  investigator    User?           @relation("InvestigatedBy", fields: [investigatorId], references: [id])
+  nonConformities NonConformity[]
+
+  evidences Evidence[]
+
+  @@index([organizationId, status])
+  @@index([organizationId, severity])
+  @@index([organizationId, occurredAt])
+}
+
+model Risk {
+  id               String     @id @default(uuid())
+  organizationId   String
+  code             String     @unique @db.VarChar(20)
+  description      String     @db.Text
+  area             String     @db.VarChar(150)
+  process          String?    @db.VarChar(150)
+  hazardType       HazardType
+  probability      Int
+  severity         Int
+  riskScore        Int
+  riskLevel        RiskLevel
+  existingControls String?    @db.Text
+  residualRisk     Int?
+  status           RiskStatus @default(IDENTIFIED)
+  responsibleId    String
+  reviewDate       DateTime   @db.Date
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  responsible  User         @relation(fields: [responsibleId], references: [id])
+
+  evidences Evidence[]
+
+  @@index([organizationId, riskLevel])
+  @@index([organizationId, status])
+  @@index([organizationId, hazardType])
+}
+
+model Audit {
+  id             String      @id @default(uuid())
+  organizationId String
+  code           String      @unique @db.VarChar(20)
+  title          String      @db.VarChar(200)
+  scope          String      @db.Text
+  scheduledAt    DateTime
+  conductedAt    DateTime?
+  auditorId      String
+  status         AuditStatus @default(PLANNED)
+  summary        String?     @db.Text
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  organization    Organization    @relation(fields: [organizationId], references: [id])
+  auditor         User            @relation(fields: [auditorId], references: [id])
+  items           AuditItem[]
+  nonConformities NonConformity[]
+
+
+  @@index([organizationId, status])
+  @@index([organizationId, scheduledAt])
+}
+
+model AuditItem {
+  id         String          @id @default(uuid())
+  auditId    String
+  isoClause  String          @db.VarChar(20)
+  question   String          @db.Text
+  result     AuditItemResult @default(NOT_APPLICABLE)
+  evidence   String?         @db.Text
+  notes      String?         @db.Text
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+
+  audit           Audit           @relation(fields: [auditId], references: [id], onDelete: Cascade)
+  nonConformities NonConformity[]
+
+  evidences Evidence[]
+
+  @@index([auditId, result])
+}
+
+model NonConformity {
+  id             String      @id @default(uuid())
+  organizationId String
+  auditId        String?
+  auditItemId    String?
+  incidentId     String?
+  code           String      @unique @db.VarChar(20)
+  description    String      @db.Text
+  isoClause      String      @db.VarChar(20)
+  severity       NcrSeverity
+  status         NcrStatus   @default(OPEN)
+  responsibleId  String
+  dueDate        DateTime    @db.Date
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  organization      Organization       @relation(fields: [organizationId], references: [id])
+  audit             Audit?             @relation(fields: [auditId], references: [id])
+  auditItem         AuditItem?         @relation(fields: [auditItemId], references: [id])
+  incident          Incident?          @relation(fields: [incidentId], references: [id])
+  responsible       User               @relation(fields: [responsibleId], references: [id])
+  correctiveActions CorrectiveAction[]
+
+  evidences Evidence[]
+
+  @@index([organizationId, status])
+  @@index([organizationId, severity])
+}
+
+model CorrectiveAction {
+  id                String               @id @default(uuid())
+  nonConformityId   String
+  code              String               @unique @db.VarChar(20)
+  description       String               @db.Text
+  type              ActionType
+  responsibleId     String
+  dueDate           DateTime             @db.Date
+  completedAt       DateTime?
+  evidence          String?              @db.Text
+  status            ActionStatus         @default(PLANNED)
+  effectiveness     ActionEffectiveness?
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+
+  nonConformity NonConformity @relation(fields: [nonConformityId], references: [id])
+  responsible   User          @relation(fields: [responsibleId], references: [id])
+
+  evidences Evidence[]
+
+  @@index([nonConformityId, status])
+  @@index([responsibleId, status])
+  @@index([dueDate, status])
+}
+
+model AuditLog {
+  id             String   @id @default(uuid())
+  organizationId String
+  userId         String
+  action         String   @db.VarChar(50)
+  entityType     String   @db.VarChar(50)
+  entityId       String
+  changes        Json?
+  ipAddress      String?  @db.VarChar(45)
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  user         User         @relation(fields: [userId], references: [id])
+
+  @@index([organizationId, entityType, entityId])
+  @@index([organizationId, userId])
+  @@index([createdAt])
+}
